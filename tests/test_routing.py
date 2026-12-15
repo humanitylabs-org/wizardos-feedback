@@ -14,20 +14,26 @@ R = server.route
 class Routing(unittest.TestCase):
     def test_member_goes_direct(self):
         for relay in (False, True):
-            for anon in (False, True):
-                self.assertEqual(R(True, True, relay, anon), ('github', ''))
+            for _ in (0,):
+                self.assertEqual(R(True, True, relay), ('github', ''))
 
     def test_non_member_uses_relay_when_set(self):
-        self.assertEqual(R(True, False, True, False), ('relay', ''))
-        self.assertEqual(R(True, None, True, False), ('relay', ''))
-        self.assertEqual(R(True, False, False, True), (None, server.NOT_TEAM))
-        self.assertEqual(R(True, None, False, False), (None, server.NO_MEMBER_CHECK))
+        self.assertEqual(R(True, False, True), ('relay', ''))
+        self.assertEqual(R(True, None, True), ('relay', ''))
+        self.assertEqual(R(True, False, False), (None, server.NOT_TEAM))
+        self.assertEqual(R(True, None, False), (None, server.NO_MEMBER_CHECK))
 
-    def test_signed_out_needs_relay_and_switch(self):
-        self.assertEqual(R(False, None, True, True), ('relay', ''))
-        self.assertEqual(R(False, None, True, False), (None, server.SIGN_IN_FIRST))
-        self.assertEqual(R(False, None, False, True), (None, server.SIGN_IN_FIRST))
-        self.assertEqual(R(False, None, False, False), (None, server.SIGN_IN_FIRST))
+    def test_signed_out_sends_through_the_relay_with_no_sign_in(self):
+        # 0.3.3 (Miguel, 15 Dec 2026): a new owner never needs GitHub to send feedback; no switch
+        self.assertEqual(R(False, None, True), ('relay', ''))
+        self.assertEqual(R(False, None, False), (None, server.SIGN_IN_FIRST))
+
+    def test_fresh_install_can_send_signed_out(self):
+        # no policy, no env: the built-in relay address, no switches, signed out -> can send through the relay
+        self.assertEqual(server.relay_url(), server.DEFAULT_RELAY_URL)
+        self.assertEqual(server.switches_doc()['switches'], [])
+        s = server.status()
+        self.assertEqual((s['signed_in'], s['can_send'], s['send_via'], s['send_reason']), (False, True, 'relay', ''))
 
     def test_relay_errors_are_plain(self):
         e = server.relay_problem(429)

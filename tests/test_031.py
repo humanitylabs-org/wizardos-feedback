@@ -107,10 +107,10 @@ class Page(unittest.TestCase):
     css = (WEB / 'styles.css').read_text()
 
     def test_version(self):
-        self.assertEqual(server.VERSION, '0.3.2')
-        self.assertEqual(json.loads((ROOT / 'runtipi/config.json').read_text())['version'], '0.3.2')
-        self.assertIn("version: '0.3.2'", self.js)
-        self.assertIn('version: 0.3.2', (ROOT / 'wizard.md').read_text())
+        self.assertEqual(server.VERSION, '0.3.3')
+        self.assertEqual(json.loads((ROOT / 'runtipi/config.json').read_text())['version'], '0.3.3')
+        self.assertIn("version: '0.3.3'", self.js)
+        self.assertIn('version: 0.3.3', (ROOT / 'wizard.md').read_text())
 
     def test_no_welcome_card(self):
         for gone in ('We’re listening', 'Tell us what’s broken', 'fb-hero', 'fb-empty-icon'):

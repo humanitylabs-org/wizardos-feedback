@@ -8,9 +8,9 @@ Two ways to send:
 - Signed in with GitHub as a humanitylabs-org member: files exactly like the Tracker reporter (wizard-os, labels
   triage + bug/feature, as the person); the WizardOS Builder's triage step moves it to the right repo.
 - The relay (FEEDBACK_RELAY_URL or policy relay_url set): POST {relay}/v1/report, follow with GET
-  {relay}/v1/status?receipt=A,B. Signed-in non-members use it whenever it is set and pass their GitHub token; signed-out
-  people use it only behind the switch `anonymous` (default OFF). The relay decides who goes straight to the builder and
-  who waits for a person to review. Client side only; the relay itself is a separate service.
+  {relay}/v1/status?receipt=A,B. Signed-in non-members pass their GitHub token; signed-out people use it with no
+  sign-in at all (0.3.3: a new owner never needs GitHub to send feedback, Miguel 15 Dec 2026; the relay address is
+  built in). The relay decides who goes straight to the builder and who waits for a person to review. Client side only; the relay itself is a separate service.
 """
 import base64
 import binascii
@@ -31,7 +31,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 ROOT = Path(__file__).resolve().parent.parent if '__file__' in globals() else Path(os.environ.get('APP_ROOT', '.')).resolve()
 DATA = Path(os.environ.get('DATA_DIR', ROOT / '.data'))
 APP_ID = 'feedback'
-VERSION = '0.3.2'
+VERSION = '0.3.3'
 SOURCE_REPO = 'humanitylabs-org/wizardos-feedback'
 STATIC_TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml'}
 USER_AGENT = f'wizardos-feedback/{VERSION} (+https://github.com/{SOURCE_REPO})'
@@ -64,11 +64,8 @@ SIGN_IN_OFFER = 'Sign in with GitHub to follow it from any device and see replie
 RELAY_DOWN = "Couldn't send right now. Your words are saved; try again in a minute."
 RELAY_BUSY = "That's a lot of reports in a short time. Try again in a few minutes."
 
-SWITCHES = [
-    {'id': 'anonymous', 'name': 'Send without the team',
-     'description': 'Let people send feedback without signing in, through the Wizard relay; a person on the '
-                    'team reviews it first. Needs a relay address.', 'default': False, 'issues': []},
-]
+# 0.3.3: no switches. Sending without signing in (the old switch `anonymous`, off by default) is simply how it works.
+SWITCHES = []
 
 
 class Problem(Exception):
@@ -148,7 +145,7 @@ def switch_on(sid):
 def set_switch(args):
     sid, on = args.get('id'), args.get('on')
     if sid not in {s['id'] for s in SWITCHES} or not isinstance(on, bool):
-        raise Problem(400, 'Send {"id": "anonymous", "on": true|false}.')
+        raise Problem(400, 'This app has no switches.')
     with LOCK:
         saved = {k: v for k, v in _read(DATA / 'switches.json', {}).items() if isinstance(v, bool)}
         saved[sid] = on
@@ -530,25 +527,25 @@ def device_cancel():
 
 # ---------- what the screen and agents may do right now ----------
 
-def route(signed_in, member, relay, anonymous):
+def route(signed_in, member, relay):
     """The one send-routing decision -> ('github'|'relay'|None, reason).
-    Members file on GitHub directly. Signed-in non-members (or membership unknown) go through the relay whenever one is
-    set, with their GitHub token; the relay decides builder or human review. Signed out goes through the relay only
-    when the switch `anonymous` is on too. Otherwise sending is off, with the reason shown."""
+    Members file on GitHub directly. Everyone else (signed-in non-members, membership unknown, and signed out) goes
+    through the relay, which is always set unless a policy breaks it; the relay decides builder or human review.
+    Only with no relay at all is sending off, with the reason shown."""
     if signed_in:
         if member:
             return 'github', ''
         if relay:
             return 'relay', ''
         return None, NOT_TEAM if member is False else NO_MEMBER_CHECK
-    if relay and anonymous:
+    if relay:
         return 'relay', ''
     return None, SIGN_IN_FIRST
 
 
 def send_path():
     acct = account()
-    return route(bool(acct), is_member() if acct else None, bool(relay_url()), switch_on('anonymous'))
+    return route(bool(acct), is_member() if acct else None, bool(relay_url()))
 
 
 def status():
@@ -558,7 +555,7 @@ def status():
     return {'signed_in': bool(acct), 'login': (acct or {}).get('login'), 'name': (acct or {}).get('name'),
             'member': is_member() if acct else None, 'can_send': bool(path), 'send_via': path, 'send_reason': why,
             'signin_offer': SIGN_IN_OFFER if relay and not acct else '',
-            'anonymous': switch_on('anonymous'), 'relay': bool(relay_url()), 'version': VERSION,
+            'anonymous': bool(relay_url()), 'relay': bool(relay_url()), 'version': VERSION,
             'kinds': [{'key': k, 'name': v} for k, v in KINDS.items()],
             'shot_max': RELAY_SHOT_MAX if relay else SHOT_MAX, 'shot_count': RELAY_SHOT_COUNT if relay else SHOT_COUNT}
 
