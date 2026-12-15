@@ -5,8 +5,8 @@
       "name": "status signed out",
       "expect": {
         "signed_in": false,
-        "can_send": false,
-        "anonymous": false
+        "can_send": true,
+        "send_via": "relay"
       }
     },
     {
@@ -98,10 +98,9 @@
     },
     {
       "do": "GET /api/switches",
-      "name": "switch off by default",
+      "name": "no switches (sending signed out is simply on)",
       "expect": {
-        "switches.0.id": "anonymous",
-        "switches.0.on": false
+        "contract": "wizard.app-switches/1"
       }
     }
   ]

@@ -74,7 +74,9 @@ function paintAccount() {
   const on = !!(me && me.signed_in);
   $('acct').hidden = !on;
   $('acct-name').textContent = on ? 'Signed in as ' + (me.name || me.login || '') : '';
-  $('signin').hidden = on || !me;
+  // Signed out and able to send (the relay, 0.3.3: always): no sign-in on the main screen; the soft offer under Send
+  // stays for anyone who wants replies on every device. Sign-in shows here only when sending really needs it.
+  $('signin').hidden = on || !me || !!me.can_send;
   const gate = $('gate');
   // Signed out with sending off: the sign-in link itself says why ('Sign in with GitHub to send feedback').
   const oneLine = !!(me && !on && !me.can_send && me.send_reason === 'Sign in with GitHub to send feedback.');
@@ -370,7 +372,7 @@ $('detail').addEventListener('close', () => { detailFor = null; });
 if (!window.WizardApp || WizardApp.version !== 1) {
   say('Wizard system functions are unavailable. Open this through Wizard.', 'error');
 } else {
-  WizardApp.ready({ name: 'feedback', version: '0.3.2' });
+  WizardApp.ready({ name: 'feedback', version: '0.3.3' });
   // One screen; sheets push their own Back step (WzSheet). Back never exits from here.
   WizardApp.back.register({ canGoBack: () => false, back: () => false });
 }
