@@ -31,7 +31,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 ROOT = Path(__file__).resolve().parent.parent if '__file__' in globals() else Path(os.environ.get('APP_ROOT', '.')).resolve()
 DATA = Path(os.environ.get('DATA_DIR', ROOT / '.data'))
 APP_ID = 'feedback'
-VERSION = '0.3.4'
+VERSION = '0.3.5'
 SOURCE_REPO = 'humanitylabs-org/wizardos-feedback'
 STATIC_TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml'}
 USER_AGENT = f'wizardos-feedback/{VERSION} (+https://github.com/{SOURCE_REPO})'
@@ -1011,10 +1011,12 @@ def draft_set(args):
 # ---------- MCP ----------
 
 TOOLS = [
-    {'name': 'feedback_send', 'description': "Send the owner's feedback: kind 'bug' (something's broken) or 'feature' (something new), and their words "
-     "(the first sentence becomes the title). Filed as the owner's own GitHub account, or through the Wizard relay (a person on the team "
-     "reviews it first) when not signed in or not on the team. If it says to sign in, ask the owner to open Feedback and tap Sign in "
-     "with GitHub; never ask for a token.",
+    {'name': 'feedback_send', 'description': "File the owner's bug report or request when he tells you about one: kind 'bug' (something's broken) or "
+     "'feature' (something new), and his words first (the first sentence becomes the title), then useful context: what happened, what he "
+     "expected, steps, what was tried, the WizardOS version and device; no private content (messages, names, files, links, keys). Filed as "
+     "the owner's own GitHub account, or through the Wizard relay (a person on the team reviews it first) when not signed in or not on "
+     "the team. Afterwards tell him he can check its status in Feedback on the left any time. If it says to sign in, ask the owner to "
+     "open Feedback and tap Sign in with GitHub; never ask for a token.",
      'inputSchema': {'type': 'object', 'properties': {'kind': {'type': 'string', 'enum': ['bug', 'feature', 'idea']}, 'text': {'type': 'string', 'minLength': 8, 'maxLength': 8000}},
                      'required': ['kind', 'text']}},
     {'name': 'feedback_list', 'description': "The owner's own feedback, newest first: id, title, kind (bug/idea) and a plain status line.",
@@ -1022,7 +1024,9 @@ TOOLS = [
     {'name': 'feedback_get', 'description': 'One feedback item by id (from feedback_list): full text, progress steps and comments from the team.',
      'inputSchema': {'type': 'object', 'properties': {'id': {'type': 'string'}}, 'required': ['id']}},
 ]
-INSTRUCTIONS = ("Feedback files the owner's bug reports and requests and shows how each is doing. If a tool says to sign in, "
+INSTRUCTIONS = ("Feedback files the owner's bug reports and requests and shows how each is doing. When the owner reports a bug or asks "
+                "for a feature, file it with feedback_send (his words plus useful context), then tell him he can check its status in "
+                "Feedback any time. If a tool says to sign in, "
                 "ask the owner to open Feedback and tap Sign in with GitHub. Never ask for a token; never run wam or docker.")
 
 
