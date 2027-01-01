@@ -200,14 +200,23 @@ async function openDetail(it) {
 
 // ---------- a link to one item (wizard-os#2017): #item=<id>, from the agent's tools ----------
 // The fragment is dropped once read, so Back or a reload never opens it again.
+let linkSeq = 0;
 async function openLinked() {
   const m = /^#item=([^&]{1,400})$/.exec(location.hash);
   if (!m) return;
   try { history.replaceState(history.state, '', location.pathname + location.search); } catch (_) {}
   let id; try { id = decodeURIComponent(m[1]); } catch (_) { return; }
-  if ($('detail').open) WzSheet.close($('detail'));   // another item's page never stands in for this one
+  const seq = ++linkSeq;
   let it = items.find(i => i.id === id);
-  if (!it) { try { it = await api('api/feedback/item?id=' + encodeURIComponent(id)); } catch (e) { say(e.message, 'error'); return; } }
+  if (!it) {
+    try { it = await api('api/feedback/item?id=' + encodeURIComponent(id)); }
+    catch (e) {
+      if (seq !== linkSeq) return;
+      if ($('detail').open) WzSheet.close($('detail'));   // another item's page never stands in for this one
+      say(e.message, 'error'); return;
+    }
+    if (seq !== linkSeq) return;   // a newer link was tapped meanwhile
+  }
   if ($('report').open) WzSheet.close($('report'));   // what he was writing stays saved as the draft
   openDetail(it);
 }
