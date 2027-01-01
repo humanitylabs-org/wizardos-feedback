@@ -41,3 +41,21 @@ test('a report that is gone says so and never leaves another one showing', async
   await p.tap('#other=1'); await p.tap('#item=%E0%A4%A');
   assert.equal(p.log.length, 2);
 });
+
+test('a read Wizard drops when a link is tapped is asked again; a send never is', async () => {
+  const fn = src.slice(src.indexOf('async function api('), src.indexOf('function device()'));
+  const run = async (answers, ...args) => {
+    const sent = [], c = vm.createContext({ setTimeout: f => f(), fetch: async (path, init) => { sent.push(init.method || 'GET'); const a = answers.shift(); if (a instanceof Error) throw a; return a; } });
+    vm.runInContext(fn, c);
+    return { sent, got: await c.api(...args).catch(e => e.message) };
+  };
+  const ok = { ok: true, json: async () => ({ id: 'a' }) }, cut = { ok: true, json: async () => { throw new TypeError('cut off'); } }, drop = () => new TypeError('Failed to fetch');
+  let r = await run([drop(), cut, ok], 'x');
+  assert.equal(r.got.id, 'a'); assert.equal(r.sent.length, 3);
+  r = await run([drop(), drop(), drop(), ok], 'x');
+  assert.equal(r.got, 'Failed to fetch'); assert.equal(r.sent.length, 3);
+  r = await run([drop(), ok], 'x', { text: 'a report' });
+  assert.equal(r.got, 'Failed to fetch'); assert.deepEqual(r.sent, ['POST'], 'never sent twice');
+  r = await run([{ ok: false, json: async () => ({ error: 'That report is gone.' }) }], 'x');
+  assert.equal(r.got, 'That report is gone.'); assert.equal(r.sent.length, 1);
+});

@@ -51,11 +51,14 @@ const UPDATES = '/wizard-os-home/store-install/_updates';
 let me = null, items = [], pending = [], kind = null, shots = [], updates = null, devTimer = null, draftHold = null, draftTimer = null;
 
 function say(text, kind = '') { const s = $('status'); s.classList.toggle('wz-sr', !kind); s.classList.toggle('note', kind === 'note'); s.textContent = text; }
-async function api(path, data) {
-  const init = data === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) };
-  const r = await fetch(path, init);
-  let body = {};
-  try { body = await r.json(); } catch (_) {}
+async function api(path, data, again = 2) {
+  const read = data === undefined;
+  const init = read ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) };
+  let r, body = {};
+  // A link tapped while Feedback is open makes Wizard drop the reads in flight: a read is asked again, never a send (wizard-os#2017).
+  try { r = await fetch(path, init); if (read && r.ok) body = await r.json(); }
+  catch (e) { if (!read || !again) throw e; await new Promise(f => setTimeout(f, 300)); return api(path, undefined, again - 1); }
+  if (!read || !r.ok) try { body = await r.json(); } catch (_) {}
   if (!r.ok) { const e = new Error(body.error || 'Something went wrong. Try again.'); e.reason = body.reason; throw e; }
   return body;
 }
