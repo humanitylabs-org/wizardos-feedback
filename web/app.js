@@ -51,11 +51,14 @@ const UPDATES = '/wizard-os-home/store-install/_updates';
 let me = null, items = [], pending = [], kind = null, shots = [], updates = null, devTimer = null, draftHold = null, draftTimer = null;
 
 function say(text, kind = '') { const s = $('status'); s.classList.toggle('wz-sr', !kind); s.classList.toggle('note', kind === 'note'); s.textContent = text; }
-async function api(path, data) {
-  const init = data === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) };
-  const r = await fetch(path, init);
-  let body = {};
-  try { body = await r.json(); } catch (_) {}
+async function api(path, data, again = 2) {
+  const read = data === undefined;
+  const init = read ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) };
+  let r, body = {};
+  // A link tapped while Feedback is open makes Wizard drop the reads in flight: a read is asked again, never a send (wizard-os#2017).
+  try { r = await fetch(path, init); if (read && r.ok) body = await r.json(); }
+  catch (e) { if (!read || !again) throw e; await new Promise(f => setTimeout(f, 300)); return api(path, undefined, again - 1); }
+  if (!read || !r.ok) try { body = await r.json(); } catch (_) {}
   if (!r.ok) { const e = new Error(body.error || 'Something went wrong. Try again.'); e.reason = body.reason; throw e; }
   return body;
 }
@@ -196,6 +199,29 @@ async function openDetail(it) {
     if (detailFor !== it.id) return;
     paintDetail(d); $('d-status').textContent = '';
   } catch (e) { if (detailFor === it.id) $('d-status').textContent = e.message; }
+}
+
+// ---------- a link to one item (wizard-os#2017): #item=<id>, from the agent's tools ----------
+// The fragment is dropped once read, so Back or a reload never opens it again.
+let linkSeq = 0;
+async function openLinked() {
+  const m = /^#item=([^&]{1,400})$/.exec(location.hash);
+  if (!m) return;
+  try { history.replaceState(history.state, '', location.pathname + location.search); } catch (_) {}
+  let id; try { id = decodeURIComponent(m[1]); } catch (_) { return; }
+  const seq = ++linkSeq;
+  let it = items.find(i => i.id === id);
+  if (!it) {
+    try { it = await api('api/feedback/item?id=' + encodeURIComponent(id)); }
+    catch (e) {
+      if (seq !== linkSeq) return;
+      if ($('detail').open) WzSheet.close($('detail'));   // another item's page never stands in for this one
+      say(e.message, 'error'); return;
+    }
+    if (seq !== linkSeq) return;   // a newer link was tapped meanwhile
+  }
+  if ($('report').open) WzSheet.close($('report'));   // what he was writing stays saved as the draft
+  openDetail(it);
 }
 
 // ---------- the report sheet ----------
@@ -372,7 +398,7 @@ $('detail').addEventListener('close', () => { detailFor = null; });
 if (!window.WizardApp || WizardApp.version !== 1) {
   say('Wizard system functions are unavailable. Open this through Wizard.', 'error');
 } else {
-  WizardApp.ready({ name: 'feedback', version: '0.3.5' });
+  WizardApp.ready({ name: 'feedback', version: '0.3.6' });
   // One screen; sheets push their own Back step (WzSheet). Back never exits from here.
   WizardApp.back.register({ canGoBack: () => false, back: () => false });
 }
@@ -384,5 +410,6 @@ Promise.allSettled([loadStatus(), api('api/draft'), fetch(UPDATES, { credentials
     if (up.status === 'fulfilled') updates = up.value;
     if (me && !me.signed_in) api('api/device').then(r => { if (r.state === 'pending') showCode(r); }).catch(() => {});
     return loadList();
-  });
+  })
+  .then(() => { openLinked(); addEventListener('hashchange', openLinked); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !devTimer) loadList(); });

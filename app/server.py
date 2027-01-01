@@ -26,12 +26,12 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent if '__file__' in globals() else Path(os.environ.get('APP_ROOT', '.')).resolve()
 DATA = Path(os.environ.get('DATA_DIR', ROOT / '.data'))
 APP_ID = 'feedback'
-VERSION = '0.3.5'
+VERSION = '0.3.6'
 SOURCE_REPO = 'humanitylabs-org/wizardos-feedback'
 STATIC_TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml'}
 USER_AGENT = f'wizardos-feedback/{VERSION} (+https://github.com/{SOURCE_REPO})'
@@ -1008,6 +1008,18 @@ def draft_set(args):
     return doc
 
 
+# ---------- a link to one item (wizard-os#2017, wizard-os spec/ITEM_LINKS.md) ----------
+
+def item_link(place):
+    """A relative link that opens this app inside Wizard at one item, e.g. `#item=<id>` (web/app.js openLinked)."""
+    return f'/wizard-os-home/?open={APP_ID}&page=' + quote(place, safe='')
+
+
+def with_link(item):
+    """A copy of a feedback row or item with the link that opens it in Feedback."""
+    return {**item, 'link': item_link('#item=' + quote(item['id'], safe=''))} if item.get('id') else item
+
+
 # ---------- MCP ----------
 
 TOOLS = [
@@ -1015,18 +1027,18 @@ TOOLS = [
      "'feature' (something new), and his words first (the first sentence becomes the title), then useful context: what happened, what he "
      "expected, steps, what was tried, the WizardOS version and device; no private content (messages, names, files, links, keys). Filed as "
      "the owner's own GitHub account, or through the Wizard relay (a person on the team reviews it first) when not signed in or not on "
-     "the team. Afterwards tell him he can check its status in Feedback on the left any time. If it says to sign in, ask the owner to "
+     "the team. Afterwards give him item.link as a Markdown link: it opens this report, and he can check its status in Feedback any time. If it says to sign in, ask the owner to "
      "open Feedback and tap Sign in with GitHub; never ask for a token.",
      'inputSchema': {'type': 'object', 'properties': {'kind': {'type': 'string', 'enum': ['bug', 'feature', 'idea']}, 'text': {'type': 'string', 'minLength': 8, 'maxLength': 8000}},
                      'required': ['kind', 'text']}},
-    {'name': 'feedback_list', 'description': "The owner's own feedback, newest first: id, title, kind (bug/idea) and a plain status line.",
+    {'name': 'feedback_list', 'description': "The owner's own feedback, newest first: id, title, kind (bug/idea), a plain status line and `link`, which opens that one in Feedback. When you mention one to the owner, give its `link` as a Markdown link, copied exactly.",
      'inputSchema': {'type': 'object', 'properties': {}}},
-    {'name': 'feedback_get', 'description': 'One feedback item by id (from feedback_list): full text, progress steps and comments from the team.',
+    {'name': 'feedback_get', 'description': 'One feedback item by id (from feedback_list): full text, progress steps, comments from the team and `link`, which opens it in Feedback.',
      'inputSchema': {'type': 'object', 'properties': {'id': {'type': 'string'}}, 'required': ['id']}},
 ]
 INSTRUCTIONS = ("Feedback files the owner's bug reports and requests and shows how each is doing. When the owner reports a bug or asks "
-                "for a feature, file it with feedback_send (his words plus useful context), then tell him he can check its status in "
-                "Feedback any time. If a tool says to sign in, "
+                "for a feature, file it with feedback_send (his words plus useful context), then give him the item's link, "
+                "which opens it in Feedback. If a tool says to sign in, "
                 "ask the owner to open Feedback and tap Sign in with GitHub. Never ask for a token; never run wam or docker.")
 
 
@@ -1046,10 +1058,12 @@ def rpc(msg):
             n = p.get('name')
             if n == 'feedback_send':
                 value = send({'kind': a.get('kind'), 'text': a.get('text'), 'device': 'Sent by the agent'})
+                value = {**value, 'item': with_link(value['item'])}
             elif n == 'feedback_list':
                 value = feedback_list()
+                value['items'] = [with_link(row) for row in value['items']]
             elif n == 'feedback_get':
-                value = feedback_get(a.get('id'))
+                value = with_link(feedback_get(a.get('id')))
             else:
                 return {'jsonrpc': '2.0', 'id': i, 'error': {'code': -32602, 'message': 'Unknown tool.'}}
             r = {'content': [{'type': 'text', 'text': json.dumps(value)}], 'structuredContent': value, 'isError': False}
